@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Macro Keyboard Script Editor</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #161a21;
+    --border: #2a2f3a;
+    --text: #e6e8eb;
+    --dim: #8a909c;
+    --accent: #4fd1a5;
+    --accent-dim: #2f7a62;
+    --danger: #e25858;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    padding: 16px;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 1.25rem; margin: 0 0 4px; }
+  .sub { color: var(--dim); font-size: 0.9rem; margin: 0 0 18px; }
+  .banner {
+    display: none;
+    background: #3a2320;
+    border: 1px solid #6b3330;
+    color: #f3b6b0;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    margin-bottom: 16px;
+  }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  button {
+    font: inherit;
+    font-size: 0.85rem;
+    padding: 8px 14px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent-dim); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.primary { background: var(--accent-dim); border-color: var(--accent-dim); color: #fff; }
+  button.primary:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); }
+  button.danger { border-color: #5a2d2d; }
+  button.danger:hover:not(:disabled) { border-color: var(--danger); }
+  .status {
+    font-size: 0.85rem;
+    color: var(--dim);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #555; }
+  .dot.on { background: var(--accent); }
+  .dot.off { background: var(--danger); }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 16px;
+  }
+  .panel h2 {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--dim);
+    margin: 0 0 10px;
+  }
+  textarea, #term {
+    width: 100%;
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    background: #0b0d11;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 10px;
+    resize: vertical;
+  }
+  #script {
+    min-height: 180px;
+    line-height: 1.5;
+  }
+  #term {
+    height: 220px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.45;
+  }
+  #cmdline {
+    flex: 1;
+    min-width: 160px;
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    background: #0b0d11;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 10px;
+  }
+  .hint { color: var(--dim); font-size: 0.78rem; margin-top: 8px; }
+  .quickrow { margin-top: 10px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Macro Keyboard Script Editor</h1>
+  <p class="sub">Talks to the SuperMini nRF52840 macro keyboard's serial edit mode, right from this page.</p>
+
+  <div id="unsupported" class="banner">
+    This browser doesn't support Web Serial. Open this page in <strong>Chrome</strong>, <strong>Edge</strong>, or
+    <strong>Opera</strong> instead &mdash; Safari and Firefox don't support it.
+  </div>
+
+  <div class="row">
+    <button id="connectBtn" class="primary">Connect</button>
+    <button id="disconnectBtn" disabled>Disconnect</button>
+    <div class="status"><span id="dot" class="dot"></span><span id="statusText">Not connected</span></div>
+  </div>
+
+  <div class="panel">
+    <h2>Script</h2>
+    <textarea id="script" spellcheck="false" placeholder="GUI r
+DELAY 400
+STRING notepad
+ENTER
+DELAY 1000
+STRINGLN Hello, World!"></textarea>
+    <div class="row quickrow">
+      <button id="loadBtn" disabled>Load from board</button>
+      <button id="pushBtn" class="primary" disabled>Save to board</button>
+    </div>
+    <p class="hint">
+      "Load from board" fills this box with whatever script is already saved. "Save to board" sends this box's
+      contents as a new script and saves it &mdash; same as typing <code>EDIT</code>, pasting these lines, then
+      <code>SAVE</code>, but in one click.
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2>Terminal</h2>
+    <div id="term"></div>
+    <div class="row" style="margin-top:10px;">
+      <input id="cmdline" placeholder="Type a command (HELP, SHOW, SET ..., CLEAR, SAVE) and press Enter" disabled>
+      <button id="clearTermBtn">Clear view</button>
+    </div>
+    <div class="row quickrow">
+      <button id="helpBtn" disabled>HELP</button>
+      <button id="showBtn" disabled>SHOW</button>
+      <button id="clearScriptBtn" disabled>CLEAR</button>
+      <button id="saveBtn" disabled>SAVE</button>
+    </div>
+  </div>
+
+  <p class="hint">
+    Bridge pad 017 (D2) to GND, plug the board in, then click Connect and pick its port &mdash; it only shows up
+    while the board is in edit mode. See the project's README for the full script language.
+  </p>
+</div>
+
+<script>
+(() => {
+  const el = (id) => document.getElementById(id);
+  const term = el('term'), dot = el('dot'), statusText = el('statusText');
+  const connectBtn = el('connectBtn'), disconnectBtn = el('disconnectBtn');
+  const cmdline = el('cmdline'), scriptBox = el('script');
+  const liveButtons = [cmdline, el('helpBtn'), el('showBtn'), el('clearScriptBtn'), el('saveBtn'),
+                       el('loadBtn'), el('pushBtn')];
+
+  let port = null, reader = null, writer = null, keepReading = false, readLoopDone = null;
+
+  function setConnected(connected) {
+    dot.className = 'dot ' + (connected ? 'on' : 'off');
+    statusText.textContent = connected ? 'Connected' : 'Not connected';
+    connectBtn.disabled = connected;
+    disconnectBtn.disabled = !connected;
+    liveButtons.forEach(b => b.disabled = !connected);
+  }
+
+  function logLine(text, cls) {
+    const span = document.createElement('span');
+    if (cls) span.className = cls;
+    span.textContent = text;
+    term.appendChild(span);
+    term.scrollTop = term.scrollHeight;
+  }
+
+  if (!('serial' in navigator)) {
+    el('unsupported').style.display = 'block';
+    connectBtn.disabled = true;
+  }
+
+  async function readLoop() {
+    const decoder = new TextDecoderStream();
+    const readableClosed = port.readable.pipeTo(decoder.writable).catch(() => {});
+    reader = decoder.readable.getReader();
+    try {
+      while (keepReading) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (value) logLine(value.replace(/\r/g, ''));
+      }
+    } catch (err) {
+      logLine('\n[connection lost: ' + err.message + ']\n', 'err');
+    } finally {
+      reader.releaseLock();
+      await readableClosed;
+    }
+  }
+
+  async function send(text) {
+    if (!writer) return;
+    // `writer` is the writer for a TextEncoderStream's writable side, which
+    // already encodes strings to bytes as they pass through to the port.
+    // Writing it already-encoded bytes here was the earlier bug: the stream
+    // tried to coerce the Uint8Array back into a string, producing literal
+    // comma-separated byte values instead of the real characters.
+    await writer.write(text);
+  }
+
+  async function sendLine(text) {
+    await send(text + '\r\n');
+  }
+
+  connectBtn.addEventListener('click', async () => {
+    try {
+      port = await navigator.serial.requestPort();
+      await port.open({ baudRate: 115200 });
+      const encoder = new TextEncoderStream();
+      encoder.readable.pipeTo(port.writable).catch(() => {});
+      writer = encoder.writable.getWriter();
+      keepReading = true;
+      readLoopDone = readLoop();
+      setConnected(true);
+      logLine('[connected]\n');
+    } catch (err) {
+      logLine('[could not connect: ' + err.message + ']\n', 'err');
+    }
+  });
+
+  async function disconnect() {
+    keepReading = false;
+    try { if (reader) await reader.cancel(); } catch (e) {}
+    try { if (writer) { writer.releaseLock(); } } catch (e) {}
+    try { if (readLoopDone) await readLoopDone; } catch (e) {}
+    try { if (port) await port.close(); } catch (e) {}
+    port = null; reader = null; writer = null;
+    setConnected(false);
+    logLine('\n[disconnected]\n');
+  }
+  disconnectBtn.addEventListener('click', disconnect);
+
+  cmdline.addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter') return;
+    const text = cmdline.value;
+    cmdline.value = '';
+    logLine('\n> ' + text + '\n');
+    await sendLine(text);
+  });
+
+  el('helpBtn').addEventListener('click', () => sendLine('HELP'));
+  el('showBtn').addEventListener('click', () => sendLine('SHOW'));
+  el('clearScriptBtn').addEventListener('click', () => sendLine('CLEAR'));
+  el('saveBtn').addEventListener('click', () => sendLine('SAVE'));
+  el('clearTermBtn').addEventListener('click', () => { term.textContent = ''; });
+
+  el('loadBtn').addEventListener('click', async () => {
+    logLine('\n> SHOW\n');
+    await sendLine('SHOW');
+    // The reply's numbered lines ("  1: STRING hi") get echoed into the
+    // terminal above; this box has to be filled by hand from that for now,
+    // since there is no clean machine-readable reply to parse.
+    logLine('[look at the terminal above and copy the lines into the Script box, without their "N: " prefixes]\n');
+  });
+
+  el('pushBtn').addEventListener('click', async () => {
+    const lines = scriptBox.value.split('\n');
+    logLine('\n> EDIT (' + lines.length + ' line(s))\n');
+    await sendLine('EDIT');
+    for (const line of lines) {
+      await sendLine(line);
+      await new Promise(r => setTimeout(r, 15));
+    }
+    await sendLine('.');
+    await new Promise(r => setTimeout(r, 150));
+    await sendLine('SAVE');
+  });
+
+  window.addEventListener('beforeunload', () => { if (port) disconnect(); });
+})();
+</script>
+</body>
+</html>
